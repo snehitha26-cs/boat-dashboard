@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Boat Safety Monitor</title>
+<meta name="description" content="Real-time boat tilt detection & alarm system"/>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet"/>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:222 25% 6%;--fg:210 20% 92%;--card:222 22% 10%;--primary:199 89% 48%;
+  --secondary:222 18% 16%;--muted:222 16% 14%;--muted-fg:215 12% 50%;
+  --border:222 14% 16%;--safe:142 71% 45%;--warning:38 92% 50%;--danger:0 72% 51%;
+  --radius:0.875rem;
+}
+body{background:hsl(var(--bg));color:hsl(var(--fg));font-family:'Space Grotesk',sans-serif;min-height:100vh}
+.mono{font-family:'JetBrains Mono',monospace}
+.container{max-width:1200px;margin:0 auto;padding:1.5rem}
+
+/* Glass card */
+.glass{background:linear-gradient(135deg,hsl(var(--card)/.7),hsl(var(--card)/.4));backdrop-filter:blur(40px);border:1px solid hsl(var(--border)/.4);border-radius:1rem;box-shadow:0 8px 32px -8px hsl(0 0% 0%/.2)}
+.glass-hl{border-color:hsl(var(--primary)/.15);box-shadow:0 0 40px -10px hsl(var(--primary)/.1),0 8px 32px -8px hsl(0 0% 0%/.3)}
+
+/* Header */
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:2rem}
+.logo-box{padding:.625rem;border-radius:.75rem;background:hsl(var(--primary)/.1);border:1px solid hsl(var(--primary)/.15)}
+.header-left{display:flex;align-items:center;gap:.75rem}
+h1{font-size:1.25rem;font-weight:700;letter-spacing:-.02em}
+.subtitle{font-size:11px;color:hsl(var(--muted-fg));letter-spacing:.05em}
+.live{display:flex;align-items:center;gap:.5rem;font-size:.75rem;color:hsl(var(--muted-fg))}
+.live-dot{width:8px;height:8px;border-radius:50%;background:hsl(var(--safe))}
+
+/* Grid */
+.grid{display:grid;grid-template-columns:1fr;gap:1.25rem}
+@media(min-width:1024px){.grid{grid-template-columns:2fr 1fr}}
+.col-left,.col-right{display:flex;flex-direction:column;gap:1.25rem}
+
+/* Section title */
+.sec-title{font-size:11px;font-weight:600;color:hsl(var(--muted-fg));text-transform:uppercase;letter-spacing:.15em}
+
+/* Boat visual */
+.boat-wrap{position:relative;width:100%;height:260px;overflow:hidden;border-radius:.75rem;border:1px solid hsl(var(--border)/.3)}
+.boat-grid{position:absolute;inset:0;opacity:.03;background-image:linear-gradient(hsl(var(--fg)) 1px,transparent 1px),linear-gradient(90deg,hsl(var(--fg)) 1px,transparent 1px);background-size:40px 40px}
+.water{position:absolute;bottom:0;left:0;right:0;height:7rem;overflow:hidden}
+.water svg{position:absolute;bottom:0;animation:wave 3s linear infinite}
+@keyframes wave{0%{transform:translateX(0)}100%{transform:translateX(-50%)}}
+.boat-pivot{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;transition:transform .5s ease-out}
+
+/* Status panel */
+.status-badge{display:flex;align-items:center;gap:.75rem;padding:1rem;border-radius:.75rem;border:1px solid}
+.stat-row{display:flex;align-items:center;justify-content:space-between;padding:.875rem;background:hsl(var(--secondary)/.4);border-radius:.75rem;border:1px solid hsl(var(--border)/.3)}
+
+/* LEDs */
+.leds{display:flex;align-items:center;gap:2rem;justify-content:center;padding-top:.75rem}
+.led-wrap{display:flex;flex-direction:column;align-items:center;gap:.625rem}
+.led{width:20px;height:20px;border-radius:50%;transition:all .3s}
+.led-label{font-size:10px;color:hsl(var(--muted-fg));font-weight:500;text-transform:uppercase;letter-spacing:.1em}
+
+.led-on-safe{background:hsl(var(--safe));box-shadow:0 0 24px hsl(var(--safe)/.5)}
+.led-on-warn{background:hsl(var(--warning));box-shadow:0 0 24px hsl(var(--warning)/.5)}
+.led-on-danger{background:hsl(var(--danger));box-shadow:0 0 24px hsl(var(--danger)/.6);animation:pulse-d .7s ease-in-out infinite}
+.led-off-safe{background:hsl(var(--safe)/.15);border:1px solid hsl(var(--safe)/.1)}
+.led-off-warn{background:hsl(var(--warning)/.15);border:1px solid hsl(var(--warning)/.1)}
+.led-off-danger{background:hsl(var(--danger)/.15);border:1px solid hsl(var(--danger)/.1)}
+
+@keyframes pulse-d{0%,100%{opacity:1}50%{opacity:.3}}
+.pulse-d{animation:pulse-d .7s ease-in-out infinite}
+
+/* Slider */
+.slider-wrap{position:relative;width:100%;height:6px;background:hsl(var(--secondary));border-radius:3px;cursor:pointer}
+.slider-fill{height:100%;border-radius:3px;background:hsl(var(--primary));pointer-events:none}
+.slider-thumb{position:absolute;top:50%;width:20px;height:20px;border-radius:50%;background:hsl(var(--primary));border:2px solid hsl(var(--bg));transform:translate(-50%,-50%);cursor:grab;box-shadow:0 0 12px hsl(var(--primary)/.4)}
+.slider-labels{display:flex;justify-content:space-between;font-size:10px;color:hsl(var(--muted-fg))}
+.c-safe{color:hsl(var(--safe))}.c-warn{color:hsl(var(--warning))}.c-danger{color:hsl(var(--danger))}
+
+/* Chart */
+.chart-canvas{width:100%;height:192px}
+
+/* Info panel */
+.info-row{display:flex;align-items:center;justify-content:space-between;padding:.75rem 1rem;background:hsl(var(--secondary)/.3);border-radius:.75rem;border:1px solid hsl(var(--border)/.2)}
+.info-label{font-size:.75rem;color:hsl(var(--muted-fg))}
+.info-val{font-size:.8rem;color:hsl(var(--fg))}
+
+/* Alert overlay */
+.alert-overlay{position:fixed;inset:0;background:hsl(0 0% 0%/.6);display:flex;align-items:center;justify-content:center;z-index:100;backdrop-filter:blur(4px)}
+.alert-box{background:hsl(var(--card));border:1px solid hsl(var(--danger)/.3);border-radius:1rem;padding:2rem;max-width:400px;width:90%;text-align:center}
+.alert-icon{width:64px;height:64px;margin:0 auto 1rem;border-radius:50%;background:hsl(var(--danger)/.15);display:flex;align-items:center;justify-content:center;animation:pulse-d .7s ease-in-out infinite}
+.alert-title{font-size:1.25rem;font-weight:700;color:hsl(var(--danger));margin-bottom:.75rem}
+.alert-desc{font-size:.875rem;color:hsl(var(--muted-fg));line-height:1.6;margin-bottom:1.5rem}
+.alert-btn{background:hsl(var(--danger));color:#fff;border:none;padding:.75rem 2rem;border-radius:.5rem;font-weight:700;cursor:pointer;font-family:'Space Grotesk',sans-serif;font-size:.875rem}
+.alert-btn:hover{opacity:.9}
+.hidden{display:none!important}
+
+/* Legend dots */
+.legend{display:flex;align-items:center;gap:.75rem;font-size:10px;color:hsl(var(--muted-fg))}
+.legend-item{display:flex;align-items:center;gap:6px}
+.legend-line{width:12px;height:2px;border-radius:1px}
+</style>
+</head>
+<body>
+<div class="container">
+  <!-- Alert -->
+  <div id="alertOverlay" class="alert-overlay hidden">
+    <div class="alert-box">
+      <div class="alert-icon"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="hsl(var(--danger))" stroke-width="2"><polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg></div>
+      <div class="alert-title">⚠️ DANGER ALERT</div>
+      <div class="alert-desc">Tilt angle exceeded <strong class="mono c-danger">45°</strong>.<br/>Current: <strong class="mono c-danger" id="alertAngle">0°</strong><br/><br/><span class="c-danger">Immediate action required!</span></div>
+      <button class="alert-btn" onclick="acknowledgeAlert()">Acknowledge Alert</button>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header>
+    <div class="header-left">
+      <div class="logo-box"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="hsl(var(--primary))" stroke-width="2"><path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/></svg></div>
+      <div><h1>Boat Safety Monitor</h1><p class="subtitle">Real-time tilt detection &amp; alarm system</p></div>
+    </div>
+    <div class="live"><div class="live-dot"></div><span class="mono">LIVE</span></div>
+  </header>
+
+  <!-- Grid -->
+  <div class="grid">
+    <div class="col-left">
+      <!-- Boat Visual -->
+      <div class="glass glass-hl" style="padding:1.5rem">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem">
+          <span class="sec-title">Live Visualization</span>
+          <div style="display:flex;align-items:center;gap:.5rem"><div id="visDot" style="width:8px;height:8px;border-radius:50%"></div><span class="mono" style="font-size:.75rem;color:hsl(var(--muted-fg))" id="visAngle">12.0°</span></div>
+        </div>
+        <div class="boat-wrap" id="boatWrap">
+          <div class="boat-grid"></div>
+          <div class="water"><svg width="200%" height="110" viewBox="0 0 800 110" preserveAspectRatio="none"><path d="M0,50 C100,25 200,75 300,50 C400,25 500,75 600,50 C700,25 800,75 800,50 L800,110 L0,110 Z" id="wave1"/><path d="M0,65 C80,45 160,80 240,65 C320,45 400,80 480,65 C560,45 640,80 720,65 C800,45 800,65 800,65 L800,110 L0,110 Z" fill="hsl(var(--primary)/.06)"/></svg></div>
+          <div class="boat-pivot" id="boatPivot">
+            <svg width="200" height="130" viewBox="0 0 200 130"><path d="M35,75 L45,102 L155,102 L165,75 Z" fill="hsl(var(--secondary))" id="hull" stroke-width="2" stroke-linejoin="round"/><line x1="50" y1="76" x2="150" y2="76" id="deckLine" stroke-width="1" opacity=".3"/><rect x="68" y="52" width="64" height="24" rx="4" fill="hsl(var(--muted))" id="cabin" stroke-width="1.5"/><rect x="72" y="48" width="56" height="6" rx="3" fill="hsl(var(--secondary))" id="cabinRoof" stroke-width="1"/><line x1="100" y1="14" x2="100" y2="50" id="mast" stroke-width="2.5" stroke-linecap="round"/><polygon points="100,14 124,22 100,30" id="flag" opacity=".6"/><circle cx="82" cy="64" r="5" fill="hsl(var(--primary)/.4)" stroke="hsl(var(--primary)/.2)" stroke-width="1"/><circle cx="100" cy="64" r="5" fill="hsl(var(--primary)/.4)" stroke="hsl(var(--primary)/.2)" stroke-width="1"/><circle cx="118" cy="64" r="5" fill="hsl(var(--primary)/.4)" stroke="hsl(var(--primary)/.2)" stroke-width="1"/></svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- Chart -->
+      <div class="glass" style="padding:1.5rem">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem">
+          <span class="sec-title">Tilt History</span>
+          <div class="legend"><span class="legend-item"><span class="legend-line" style="background:hsl(var(--warning))"></span>30° warn</span><span class="legend-item"><span class="legend-line" style="background:hsl(var(--danger))"></span>45° danger</span></div>
+        </div>
+        <canvas id="chart" class="chart-canvas"></canvas>
+      </div>
+
+      <!-- Slider -->
+      <div class="glass" style="padding:1.5rem">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem">
+          <div style="display:flex;align-items:center;gap:.5rem"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="hsl(var(--muted-fg))" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg><span class="sec-title">Demo Control</span></div>
+          <span class="mono" style="font-size:.875rem;font-weight:700;color:hsl(var(--primary));background:hsl(var(--primary)/.1);padding:.25rem .75rem;border-radius:.5rem" id="sliderVal">12.0°</span>
+        </div>
+        <div class="slider-wrap" id="sliderTrack">
+          <div class="slider-fill" id="sliderFill"></div>
+          <div class="slider-thumb" id="sliderThumb"></div>
+        </div>
+        <div class="slider-labels mono" style="margin-top:.5rem"><span>0°</span><span class="c-safe">30° safe</span><span class="c-warn">45° warn</span><span class="c-danger">90°</span></div>
+      </div>
+    </div>
+
+    <div class="col-right">
+      <!-- Status -->
+      <div class="glass" style="padding:1.5rem">
+        <span class="sec-title" style="display:block;margin-bottom:1.25rem">System Status</span>
+        <div class="status-badge" id="statusBadge"><div id="statusIconWrap" style="padding:.5rem;border-radius:.5rem"></div><span class="mono" style="font-size:1.125rem;font-weight:700" id="statusLabel"></span></div>
+        <div class="stat-row" style="margin-top:1.25rem"><span style="font-size:.875rem;color:hsl(var(--muted-fg))">Tilt Angle</span><span class="mono" style="font-size:1.5rem;font-weight:700" id="tiltDisplay">12.0°</span></div>
+        <div class="stat-row" style="margin-top:.75rem"><span style="font-size:.875rem;color:hsl(var(--muted-fg))">Alarm</span><span class="mono" style="font-size:.75rem;font-weight:700;padding:.375rem .75rem;border-radius:9999px" id="alarmBadge">OFF</span></div>
+        <div class="leds">
+          <div class="led-wrap"><div class="led" id="ledSafe"></div><span class="led-label">Safe</span></div>
+          <div class="led-wrap"><div class="led" id="ledWarn"></div><span class="led-label">Warn</span></div>
+          <div class="led-wrap"><div class="led" id="ledDanger"></div><span class="led-label">Danger</span></div>
+        </div>
+      </div>
+
+      <!-- Info -->
+      <div class="glass" style="padding:1.5rem">
+        <span class="sec-title" style="display:block;margin-bottom:1rem">Vessel Information</span>
+        <div style="display:flex;flex-direction:column;gap:.5rem">
+          <div class="info-row"><span class="info-label">Boat ID</span><span class="info-val mono">BSM-2025-0042</span></div>
+          <div class="info-row"><span class="info-label">Location</span><span class="info-val">Bay of Bengal</span></div>
+          <div class="info-row"><span class="info-label">Coordinates</span><span class="info-val mono">13.0827°N, 80.2707°E</span></div>
+          <div class="info-row"><span class="info-label">Last Updated</span><span class="info-val mono" id="lastUpdated">--:--:--</span></div>
+          <div class="info-row"><span class="info-label">Sensor</span><span class="info-val">MPU6050 IMU</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// State
+let tiltAngle = 12;
+let chartData = [];
+let alertOpen = false;
+let alertAcked = false;
+const MAX_POINTS = 30;
+
+// Init chart data
+const now = Date.now();
+for (let i = 0; i < 20; i++) {
+  chartData.push({ time: fmtTime(new Date(now - (20 - i) * 2000)), angle: Math.max(0, Math.min(90, 12 + Math.random() * 8 - 4)) });
+}
+
+function fmtTime(d) { return d.toLocaleTimeString('en-US', { hour12: false }); }
+function getStatus(a) { return a > 45 ? 'danger' : a >= 30 ? 'warning' : 'stable'; }
+
+// Slider
+const track = document.getElementById('sliderTrack');
+const thumb = document.getElementById('sliderThumb');
+const fill = document.getElementById('sliderFill');
+let dragging = false;
+
+function updateSliderVisual() {
+  const pct = (tiltAngle / 90) * 100;
+  fill.style.width = pct + '%';
+  thumb.style.left = pct + '%';
+  document.getElementById('sliderVal').textContent = tiltAngle.toFixed(1) + '°';
+}
+
+function handleSlider(e) {
+  const rect = track.getBoundingClientRect();
+  const x = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
+  tiltAngle = Math.max(0, Math.min(90, Math.round((x / rect.width) * 90 * 2) / 2));
+  updateSliderVisual();
+  updateUI();
+}
+
+track.addEventListener('mousedown', e => { dragging = true; handleSlider(e); });
+document.addEventListener('mousemove', e => { if (dragging) handleSlider(e); });
+document.addEventListener('mouseup', () => dragging = false);
+track.addEventListener('touchstart', e => { dragging = true; handleSlider(e); }, { passive: true });
+document.addEventListener('touchmove', e => { if (dragging) handleSlider(e); }, { passive: true });
+document.addEventListener('touchend', () => dragging = false);
+
+// Alert
+function acknowledgeAlert() {
+  alertOpen = false;
+  alertAcked = true;
+  document.getElementById('alertOverlay').classList.add('hidden');
+}
+
+// Chart drawing
+function drawChart() {
+  const canvas = document.getElementById('chart');
+  const ctx = canvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = rect.width * dpr;
+  canvas.height = rect.height * dpr;
+  ctx.scale(dpr, dpr);
+  const W = rect.width, H = rect.height;
+  const pad = { t: 10, r: 10, b: 30, l: 40 };
+  const cw = W - pad.l - pad.r, ch = H - pad.t - pad.b;
+
+  ctx.clearRect(0, 0, W, H);
+
+  // Grid
+  ctx.strokeStyle = 'hsl(222,14%,14%)';
+  ctx.lineWidth = 1;
+  for (let y = 0; y <= 90; y += 15) {
+    const py = pad.t + ch - (y / 90) * ch;
+    ctx.beginPath(); ctx.setLineDash([3, 3]); ctx.moveTo(pad.l, py); ctx.lineTo(W - pad.r, py); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'hsl(215,12%,35%)';
+    ctx.font = '10px JetBrains Mono';
+    ctx.textAlign = 'right';
+    ctx.fillText(y + '', pad.l - 6, py + 3);
+  }
+
+  // Reference lines
+  const y30 = pad.t + ch - (30 / 90) * ch;
+  const y45 = pad.t + ch - (45 / 90) * ch;
+  ctx.setLineDash([6, 4]);
+  ctx.globalAlpha = 0.4;
+  ctx.strokeStyle = 'hsl(38,92%,50%)'; ctx.beginPath(); ctx.moveTo(pad.l, y30); ctx.lineTo(W - pad.r, y30); ctx.stroke();
+  ctx.strokeStyle = 'hsl(0,72%,51%)'; ctx.beginPath(); ctx.moveTo(pad.l, y45); ctx.lineTo(W - pad.r, y45); ctx.stroke();
+  ctx.globalAlpha = 1; ctx.setLineDash([]);
+
+  if (chartData.length < 2) return;
+
+  // X labels
+  ctx.fillStyle = 'hsl(215,12%,35%)';
+  ctx.font = '10px JetBrains Mono';
+  ctx.textAlign = 'center';
+  const step = Math.max(1, Math.floor(chartData.length / 5));
+  for (let i = 0; i < chartData.length; i += step) {
+    const px = pad.l + (i / (chartData.length - 1)) * cw;
+    ctx.fillText(chartData[i].time.slice(0, 5), px, H - 8);
+  }
+
+  // Area + Line
+  const pts = chartData.map((d, i) => ({ x: pad.l + (i / (chartData.length - 1)) * cw, y: pad.t + ch - (d.angle / 90) * ch }));
+  const grad = ctx.createLinearGradient(0, pad.t, 0, pad.t + ch);
+  grad.addColorStop(0, 'hsla(199,89%,48%,0.2)');
+  grad.addColorStop(1, 'hsla(199,89%,48%,0)');
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pad.t + ch);
+  pts.forEach(p => ctx.lineTo(p.x, p.y));
+  ctx.lineTo(pts[pts.length - 1].x, pad.t + ch);
+  ctx.closePath();
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  ctx.beginPath();
+  pts.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+  ctx.strokeStyle = 'hsl(199,89%,48%)';
+  ctx.lineWidth = 2.5;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+
+  // Active dot
+  const last = pts[pts.length - 1];
+  ctx.beginPath(); ctx.arc(last.x, last.y, 5, 0, Math.PI * 2);
+  ctx.fillStyle = 'hsl(199,89%,48%)'; ctx.fill();
+  ctx.strokeStyle = 'hsl(222,22%,10%)'; ctx.lineWidth = 2; ctx.stroke();
+}
+
+// Update UI
+function updateUI() {
+  const status = getStatus(tiltAngle);
+  const colors = {
+    stable: { stroke: 'hsl(var(--safe))', bg: 'hsl(var(--primary)/.06)', wave: 'hsl(var(--primary)/.12)', text: 'hsl(var(--safe))', label: 'STABLE' },
+    warning: { stroke: 'hsl(var(--warning))', bg: 'hsl(var(--warning)/.06)', wave: 'hsl(var(--warning)/.1)', text: 'hsl(var(--warning))', label: 'WARNING' },
+    danger: { stroke: 'hsl(var(--danger))', bg: 'hsl(var(--danger)/.08)', wave: 'hsl(var(--danger)/.12)', text: 'hsl(var(--danger))', label: 'DANGER' }
+  }[status];
+
+  // Boat
+  document.getElementById('boatPivot').style.transform = `rotate(${tiltAngle}deg)`;
+  document.getElementById('boatWrap').style.background = `linear-gradient(180deg,${colors.bg} 0%,hsl(var(--bg)) 100%)`;
+  ['hull', 'deckLine', 'cabin', 'cabinRoof', 'mast', 'flag'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el.tagName === 'line' || el.tagName === 'rect' || el.tagName === 'path') el.setAttribute('stroke', colors.stroke);
+    if (id === 'flag') el.setAttribute('fill', colors.stroke);
+  });
+  document.getElementById('wave1').setAttribute('fill', colors.wave);
+  document.getElementById('visAngle').textContent = tiltAngle.toFixed(1) + '°';
+  const visDot = document.getElementById('visDot');
+  visDot.style.background = colors.text;
+  visDot.className = status === 'danger' ? 'pulse-d' : '';
+
+  // Status panel
+  const badge = document.getElementById('statusBadge');
+  badge.style.borderColor = colors.text.replace(')', '/.25)').replace('hsl(', 'hsl(');
+  badge.style.background = `linear-gradient(to right,${colors.bg},${colors.bg.replace('.08', '.03').replace('.06', '.02')})`;
+  document.getElementById('statusLabel').textContent = colors.label;
+  document.getElementById('statusLabel').style.color = colors.text;
+  const iconWrap = document.getElementById('statusIconWrap');
+  iconWrap.style.background = colors.bg;
+  const icons = { stable: '🛡️', warning: '⚠️', danger: '🛑' };
+  iconWrap.textContent = icons[status];
+
+  // Tilt display
+  const td = document.getElementById('tiltDisplay');
+  td.textContent = tiltAngle.toFixed(1) + '°';
+  td.style.color = colors.text;
+
+  // Alarm
+  const alarm = document.getElementById('alarmBadge');
+  if (status === 'danger') {
+    alarm.textContent = '🔴 ON';
+    alarm.style.background = 'hsl(var(--danger)/.2)';
+    alarm.style.color = 'hsl(var(--danger))';
+    alarm.style.border = '1px solid hsl(var(--danger)/.3)';
+    alarm.className = 'mono pulse-d';
+  } else {
+    alarm.textContent = 'OFF';
+    alarm.style.background = 'hsl(var(--muted))';
+    alarm.style.color = 'hsl(var(--muted-fg))';
+    alarm.style.border = '1px solid hsl(var(--border)/.3)';
+    alarm.className = 'mono';
+  }
+
+  // LEDs
+  document.getElementById('ledSafe').className = 'led ' + (status === 'stable' ? 'led-on-safe' : 'led-off-safe');
+  document.getElementById('ledWarn').className = 'led ' + (status === 'warning' ? 'led-on-warn' : 'led-off-warn');
+  document.getElementById('ledDanger').className = 'led ' + (status === 'danger' ? 'led-on-danger' : 'led-off-danger');
+
+  // Alert
+  if (status === 'danger' && !alertAcked) {
+    alertOpen = true;
+    document.getElementById('alertAngle').textContent = tiltAngle.toFixed(1) + '°';
+    document.getElementById('alertOverlay').classList.remove('hidden');
+  }
+  if (status !== 'danger') {
+    alertAcked = false;
+    alertOpen = false;
+    document.getElementById('alertOverlay').classList.add('hidden');
+  }
+}
+
+// Periodic update
+setInterval(() => {
+  const now = new Date();
+  document.getElementById('lastUpdated').textContent = fmtTime(now);
+  chartData.push({ time: fmtTime(now), angle: tiltAngle });
+  if (chartData.length > MAX_POINTS) chartData.shift();
+  drawChart();
+}, 2000);
+
+// Init
+updateSliderVisual();
+updateUI();
+drawChart();
+document.getElementById('lastUpdated').textContent = fmtTime(new Date());
+window.addEventListener('resize', drawChart);
+</script>
+</body>
+</html>
